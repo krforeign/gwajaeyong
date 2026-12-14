@@ -1,155 +1,98 @@
-# 사물함 관리 시스템
+# 리눅스 프로그래밍 텀프로젝트 - 사물함 관리 시스템
 
-소켓 기반 서버-클라이언트 사물함 관리 프로그램입니다.
-서버는 사물함 파일(locker.db)을 관리하고, 여러 클라이언트가 동시에 접속해서 사물함을 사용, 예약할 수 있습니다.
+서버-클라이언트 구조로 만든 사물함 관리 프로그램.
+서버가 사물함 정보를 locker.db 파일에 저장해서 관리하고, 클라이언트는 소켓으로 서버에 접속해서 사물함을 사용한다.
+클라이언트 여러 개 동시 접속 가능.
 
-## 파일 구성
+## 실행 환경
+Ubuntu 20.04, gcc, make
 
-| 파일 | 역할 |
-|---|---|
-| locker_common.h | 공통 상수, 사물함 레코드 구조체, 함수 선언 |
-| locker_server.c | 서버 부모 프로세스: 접속 수락(fork), 알림 중계(pipe), 예약 처리, 관리자 공지 |
-| client_handler.c | 서버 자식 프로세스: 클라이언트 한 명의 요청 처리 |
-| locker_db.c | 사물함 파일 레코드 입출력, 레코드 잠금(fcntl), 현황 출력 |
-| password.c | 비밀번호 해시 저장과 확인(crypt) |
-| message.c | 소켓 메시지 송수신 (서버, 클라이언트 공용) |
-| locker_client.c | 사용자 프로그램: 메뉴, 입력, 실시간 알림 표시 |
-| Makefile | 컴파일 규칙 |
+## 파일 설명
+- locker_common.h : 공통으로 쓰는 상수, 구조체, 함수 선언
+- locker_server.c : 서버 메인 (접속 받으면 fork, 알림 전달, 예약 처리)
+- client_handler.c : 서버 자식 프로세스에서 클라이언트 요청 처리하는 부분
+- locker_db.c : locker.db 읽기/쓰기, 레코드 잠금
+- password.c : 비밀번호 암호화 (crypt 사용)
+- message.c : 소켓으로 메시지 보내고 받는 함수
+- locker_client.c : 클라이언트
+- Makefile
 
-## 개발 환경
+## 컴파일 방법
+gcc, make 없으면 먼저 설치
 
-- Ubuntu 20.04 (VMware)
-- gcc, make
+    sudo apt install build-essential
 
-## 컴파일
+비밀번호 암호화에 crypt()를 써서 crypt.h가 필요하다. 컴파일할 때 crypt.h 없다고 나오면 이것도 설치
 
-### 1. 필요한 패키지 설치 (처음 한 번)
+    sudo apt install libcrypt-dev
 
-```
-sudo apt update
-sudo apt install build-essential libcrypt-dev
-```
+소스 파일 있는 폴더에서
 
-build-essential에는 gcc와 make가 들어 있습니다.
-libcrypt-dev는 비밀번호 해시에 쓰는 crypt() 함수용이며, 보통 build-essential과 함께 설치되어 있습니다.
+    make
 
-### 2. make로 컴파일
+하면 locker_server, locker_client 두 개가 만들어진다.
+코드 고치고 다시 컴파일할 때는 make clean 하고 make 하면 됨.
 
-소스 파일이 있는 디렉터리에서 실행합니다.
+make 안 쓰고 직접 컴파일할 때는
 
-```
-make
-```
+    gcc -Wall -o locker_server locker_server.c client_handler.c locker_db.c password.c message.c -lcrypt
+    gcc -Wall -o locker_client locker_client.c message.c
 
-성공하면 실행 파일 `locker_server`, `locker_client`가 만들어집니다.
-서버는 crypt 라이브러리를 쓰기 때문에 링크할 때 `-lcrypt` 옵션이 붙습니다 (Makefile에 포함되어 있음).
+서버는 -lcrypt 꼭 붙여야 함 (안 붙이면 crypt 함수 못 찾는다고 에러남)
 
-오브젝트 파일과 실행 파일을 지우려면 다음과 같이 합니다.
+## 실행 방법
+서버 먼저 실행
 
-```
-make clean
-```
+    ./locker_server [포트] [사물함 개수] [비밀번호 자릿수]
+    예) ./locker_server 9000 8 4
 
-### make 없이 직접 컴파일하는 경우
+- 사물함 개수는 1~30개, 비밀번호는 4~8자리 숫자
+- 뒤쪽 1/4은 대형 사물함 (8개면 7, 8번)
+- 처음 상태로 다시 시작하려면 뒤에 init 붙이기 (./locker_server 9000 8 4 init)
 
-```
-gcc -Wall -o locker_server locker_server.c client_handler.c locker_db.c password.c message.c -lcrypt
-gcc -Wall -o locker_client locker_client.c message.c
-```
+서버 창에 list 치면 사물함 현황이 나오고, 그 외 다른 말을 치면 접속한 사람 전부한테 공지로 간다.
 
-## 실행
+클라이언트는 터미널 새로 열어서 실행
 
-### 서버
+    ./locker_client 127.0.0.1 9000
 
-```
-./locker_server <포트> <사물함 수> <비밀번호 자릿수> [init]
-```
+다른 컴퓨터에서 접속할 때는 127.0.0.1 대신 서버 컴퓨터 IP 입력 (ifconfig로 확인)
 
-예) 포트 9000, 사물함 8개, 비밀번호 4자리
+접속하면 이름을 입력하는데, 예약이랑 알림을 이름으로 구분하기 때문에 사람마다 다른 이름 써야 됨.
 
-```
-./locker_server 9000 8 4
-```
+## 기능
+메인 메뉴
+1. 목록 보기 - 사물함 번호, 크기, 상태 표시
+2. 사용하기 - 빈 사물함 받고 비밀번호 설정 (두 번 입력해서 확인)
+3. 열기 - 비밀번호 맞으면 열림
+4. 예약하기 - 사용 중인 사물함에 대기 등록. 비면 알림 오고 60초 동안 먼저 쓸 수 있음
 
-- 사물함 수: 1~30, 뒤쪽 1/4은 대형 사물함
-- 비밀번호 자릿수: 4~8 (숫자)
-- 마지막에 `init`을 붙이면 기존 사물함 정보를 지우고 새로 만듭니다.
-- 사물함 수가 이전 실행과 다르면 자동으로 새로 만듭니다.
+사물함 열고 나서 메뉴
+1. 내용물 보기
+2. 물건 넣기 (소형 3개, 대형 6개까지)
+3. 비밀번호 변경
+4. 반납 (물건 다 빼고 비밀번호, 사용 권한 해제)
 
-서버 창에서 입력할 수 있는 명령
+그 외
+- 비밀번호 3번 틀리면 30초 동안 잠기고 사물함 주인한테 알림 감
+- 누가 사물함 열어놓고 있으면 다른 사람은 못 엶
+- 다른 사람이 사물함 쓰거나 반납하면 입력 중이어도 바로 알림 뜸
+- 비밀번호는 암호화해서 저장하고, 입력할 때 화면에 안 보이게 함
 
-- `list` : 사물함 현황 출력
-- 그 외 문장 : 접속한 모든 사용자에게 공지로 전송
-- Ctrl+C : 서버 종료
+## 시간, 개수 바꾸기
+locker_common.h에서 값 바꾸고 make clean, make 다시 하면 됨
+- LOCK_SEC : 잠금 시간 (기본 30초)
+- HOLD_SEC : 예약자 먼저 쓸 수 있는 시간 (기본 60초)
+- MAX_FAIL : 몇 번 틀리면 잠글지 (기본 3번)
+- SMALL_MAX, LARGE_MAX : 소형, 대형에 넣을 수 있는 개수 (3개, 6개)
+- MAXWAIT : 사물함 하나당 예약 대기 인원 (5명)
 
-### 클라이언트
-
-터미널을 새로 열어서 실행합니다. 여러 개를 동시에 실행할 수 있습니다.
-
-```
-./locker_client <서버 IP> <포트>
-```
-
-같은 컴퓨터에서 실행할 때
-
-```
-./locker_client 127.0.0.1 9000
-```
-
-다른 컴퓨터에서 접속할 때는 서버 컴퓨터에서 `ifconfig`로 IP를 확인해서 입력합니다.
-
-접속하면 이름을 입력합니다. 예약과 알림을 이름으로 구분하므로 사용자마다 다른 이름을 써야 합니다.
-
-## 사용 방법
-
-### 메인 메뉴
-
-| 메뉴 | 설명 |
-|---|---|
-| 1. 목록 보기 | 사물함 번호, 크기, 상태(사용 중, 잠김, 열려 있음, 예약 인원) |
-| 2. 사용하기 | 빈 사물함 할당. 비밀번호를 두 번 입력해서 설정 |
-| 3. 열기 | 비밀번호 확인 후 사물함 열기 |
-| 4. 예약하기 | 사용 중인 사물함 대기 등록. 비면 알림이 오고 60초 동안 우선권을 가짐 |
-| 0. 종료 | |
-
-### 사물함 메뉴 (사용하기, 열기 후)
-
-| 메뉴 | 설명 |
-|---|---|
-| 1. 내용물 보기 | |
-| 2. 물건 넣기 | 소형 3개, 대형 6개까지 |
-| 3. 비밀번호 변경 | 두 번 입력해서 확인 |
-| 4. 반납 | 물건을 모두 꺼내고 비밀번호, 사용 권한 해제 |
-| 0. 닫기 | |
-
-### 주요 동작
-
-- 비밀번호를 3번 틀리면 30초 동안 잠기고, 접근하면 남은 시간을 보여줍니다. 사물함 주인에게 보안 알림이 갑니다.
-- 한 사람이 사물함을 열고 있으면 다른 사람은 열 수 없습니다. 클라이언트가 비정상 종료되면 잠금은 자동으로 풀립니다.
-- 다른 사용자가 사물함을 사용하거나 반납하면 입력 중에도 바로 알림이 표시됩니다.
-- 비밀번호는 SHA-512 해시로 저장되고, 입력할 때 화면에 표시되지 않습니다.
-
-## 설정 변경
-
-locker_common.h의 값을 바꾸고 다시 `make` 합니다.
-
-| 상수 | 기본값 | 의미 |
-|---|---|---|
-| MAX_FAIL | 3 | 잠금까지 허용하는 비밀번호 오류 횟수 |
-| LOCK_SEC | 30 | 잠금 시간(초) |
-| HOLD_SEC | 60 | 예약자 우선권 시간(초) |
-| SMALL_MAX | 3 | 소형 사물함 보관 개수 |
-| LARGE_MAX | 6 | 대형 사물함 보관 개수 |
-| MAXWAIT | 5 | 사물함 하나당 예약 대기 인원 |
-
-헤더 파일을 바꾼 뒤에는 `make clean` 후 `make` 하는 것이 안전합니다.
-
-## 문제 해결
-
-| 증상 | 해결 |
-|---|---|
-| `crypt.h: No such file or directory` | `sudo apt install libcrypt-dev` |
-| `make: command not found` | `sudo apt install build-essential` |
-| `Makefile: missing separator` | Makefile의 명령 줄 앞을 공백이 아닌 Tab으로 |
-| `bind: Address already in use` | 서버를 막 종료한 경우 잠시 후 다시 실행하거나 다른 포트 사용 |
-| `connect: Connection refused` | 서버가 실행 중인지, IP와 포트가 맞는지 확인 |
+## 오류 났을 때
+- bind: Address already in use
+  서버 끄고 바로 다시 켜면 나옴. 조금 기다렸다 켜거나 포트 번호 바꾸기
+- connect: Connection refused
+  서버가 켜져 있는지, IP랑 포트 맞는지 확인
+- Makefile:...: missing separator
+  Makefile 명령어 줄 앞에 스페이스 말고 탭으로 써야 됨
+- crypt.h: No such file or directory
+  libcrypt-dev 설치

@@ -1,27 +1,37 @@
-/* password.c : 비밀번호 해시 저장과 확인 (crypt, SHA-512) */
+// password.c
+// 비밀번호 암호화해서 저장, 확인 (crypt 함수, SHA-512 방식)
+// 컴파일할 때 -lcrypt 붙여야 됨
+
 #include <stdlib.h>
 #include <string.h>
 #include <crypt.h>
 #include "locker_common.h"
 
-/* 비밀번호를 SHA-512 해시로 바꾼다. salt는 매번 무작위 */
+// pw를 암호화해서 out에 저장
+// salt를 "$6$" + 랜덤 8글자 + "$" 로 주면 SHA-512로 암호화됨
 void make_hash(char *pw, char *out)
 {
     char chars[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    char salt[20] = "$6$";
+    char salt[20];
     int i;
 
-    for (i = 0; i < 8; i++)
-        salt[3 + i] = chars[rand() % 64];
+    strcpy(salt, "$6$");
+    for (i = 3; i < 11; i++)
+        salt[i] = chars[rand() % 64];
     salt[11] = '$';
     salt[12] = '\0';
+
     strcpy(out, crypt(pw, salt));
 }
 
-/* 입력한 비밀번호를 저장된 해시의 salt로 다시 해시해서 비교 */
+// 입력한 비번을 저장된 해시랑 같은 salt로 암호화해서 비교
+// (crypt에 해시를 salt자리에 그대로 넣으면 앞부분 salt만 알아서 씀)
 int check_hash(char *pw, char *hash)
 {
-    char *res = crypt(pw, hash);
+    char *result;
 
-    return res != NULL && strcmp(res, hash) == 0;
+    result = crypt(pw, hash);
+    if (result != NULL && strcmp(result, hash) == 0)
+        return 1;
+    return 0;
 }
